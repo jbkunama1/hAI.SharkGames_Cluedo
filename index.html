@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1e1b24" />
+    <meta name="description" content="Cluedo – Ein klassisches Deduktions-Brettspiel im Herrenhaus. Solo gegen Bots oder lokal im Hot-Seat." />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>Cluedo – Detektiv-Brettspiel</title>
+    <style>
+      body { margin: 0; font-family: system-ui, sans-serif; background: #1e1b24; color: #ecf0f1; min-height: 100vh; }
+      .container { max-width: 960px; margin: 0 auto; padding: 1rem; }
+      header { padding: 1rem 0; border-bottom: 2px solid #34495e; }
+      h1 { margin: 0; font-size: 1.5rem; }
+      .game-area { min-height: 80vh; margin: 1rem 0; }
+      .action-btn { padding: 0.5rem 1rem; margin: 0.2rem; background: #3498db; color: white; border: none; borderRadius: 4px; cursor: pointer; fontSize: 0.8rem; }
+      .action-btn:hover { background: #2980b9; }
+      .log { margin: 1rem 0; maxHeight: 200px; overflow: auto; background: #34495e; padding: 0.5rem; borderRadius: 4px; fontSize: 0.7rem; }
+      .rule-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); padding: 1rem; color: white; zIndex: 1000; borderRadius: 0 0 4px 4px; }
+      .rule-overlay h3 { margin: 0 0 1rem 0; fontSize: 1.2rem; }
+      .rule-overlay ul { margin: 0; fontSize: 0.8rem; }
+      .rule-overlay button { margin: 1rem 0 0 0; padding: 0.5rem 1rem; background: #e74c3c; color: white; border: none; borderRadius: 4px; cursor: pointer; }
+      @media (max-width: 480px) { .container { padding: 0.5rem; } }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>Cluedo – Detektiv-Brettspiel</h1>
+      </header>
+      <div class="game-area" id="root"></div>
+    </div>
+    <script type="module" src="/src/ui/main.tsx"></script>
+  </body>
+</html>

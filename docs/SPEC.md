@@ -1,182 +1,153 @@
-# Technische Spezifikation – Villa Enigma
+# Cluedo - Spezifikation
 
-## 1. Projektstruktur
+## Datenmodell (State)
 
-```text
-/src
-  /engine        # Reine, deterministische Spiellogik (kein DOM, kein I/O)
-    types.ts     # Alle Datenmodelle & Action-Typen
-    catalog.ts   # Verdächtige, Waffen, Räume (IDs, Farben, Startfelder)
-    board.ts     # 24×25 Spielplan, Türen, Geheimgänge, BFS-Wegfindung
-    rng.ts       # Seedbarer PRNG (Mulberry32)
-    reducer.ts   # createGame, reduce, getLegalActions, isGameOver, getScores
-    index.ts     # Öffentliche Engine-API
-  /bots          # KI-Gegner (strikt ohne Cheating über getLegalActions + eigene Deduktion)
-    deduction.ts # Öffentlicher + eigener Wissensspeicher (kein Zugriff auf fremde Hände/Lösung)
-    strategies.ts# easy (zufällig legal), medium (Heuristik), hard (Info-Gewinn + Ziel-Wegplanung)
-    worker.ts    # Web Worker Wrapper (Zeitlimit < 1,5 s)
-  /i18n          # Mehrsprachigkeit (de default, en)
-    de.ts
-    en.ts
-    index.ts
-  /ui            # React + TypeScript UI (Mobile-first, SVG-Brett, Animationen, PWA)
-    App.tsx
-    components/
-      Board.tsx
-      CardView.tsx
-      Notebook.tsx
-      ActionPanel.tsx
-      RulesModal.tsx
-      SetupScreen.tsx
-      VictoryOverlay.tsx
-      Confetti.tsx
-    audio.ts     # Optionale Web-Audio-Sounds (Standard: aus)
-    storage.ts   # localStorage Persistenz + Seed-URL-Sharing
-    styles.css   # Hell/Dunkel-Theme, CSS-Variablen, Responsive, Reduced Motion
-/tests           # Vitest Unit- & Simulationstests (inkl. 1000 Bot-Partien)
-/docs            # RULES.md, SPEC.md
-/public          # manifest.webmanifest, sw.js, icons (SVG)
-/docker          # Nginx-Konfiguration, Healthcheck
-```
+### Spielstatus (`GameState`)
+- `phase`: "ROLL" | "MOVE" | "SUGGEST" | "ACCUSE" | "GAME_OVER"
+- `currentPlayer`: Index des Spielers am Zug
+- `players`: Array von Player-State-Objekten
+- `board`: Object mit Raum-Layout (Räume, Verbindungen, geheime Passagen)
+- `deck`: { characters: string[], weapons: string[], rooms: string[], clue: string[] }
+- `caseFile`: { character: string, weapon: string, room: string } (versteckt)
+- `notebook`: Array von Sets – für jeden Spieler welche Karten er schon ausschließen konnte
+- `turnCount`: Anzahl der insgesamt durchgeführten Züge
 
----
+### Player-State
+- `id`: eindeutige ID
+- `name`: Spielername
+- `token`: Charakterfigur-Name
+- `hand`: Array von Karten (Charakter, Waffe, Raum) – verborgen für andere
+- `notebook`: Set von Karten, die dieser Spieler bereits ausschließt
 
-## 2. Datenmodell (`src/engine/types.ts`)
+### Board-Layout
+- `rooms`: Array der 9 Raum-Namen (Küche, Konservatorium, Bibliothek, Studie, Halle, Garten, Garage, Gästehaus, Speisekammer)
+- `connections`: Map von Raum zu verbundenen Räumen (für normales Bewegen)
+- `secretPassages`: Map von Raum zu gegenüberliegendem Raum (Küche↔Studie, Konservatorium↔Lounge)
+- `startSpaces`: Map von Spieler-Index zu Start-Feld
 
-- `SuspectId`: `'crimson' | 'gold' | 'ivory' | 'emerald' | 'cobalt' | 'violet'`
-- `WeaponId`: `'candlestick' | 'dagger' | 'pipe' | 'revolver' | 'rope' | 'wrench'`
-- `RoomId`: `'kitchen' | 'ballroom' | 'conservatory' | 'dining' | 'billiard' | 'library' | 'lounge' | 'hall' | 'study'`
-- `CardId`: `SuspectId | WeaponId | RoomId`
-- `Difficulty`: `'human' | 'easy' | 'medium' | 'hard'`
-- `Coord`: `{ x: number; y: number }`
-- `PawnPosition`:
-  - `{ kind: 'hallway'; x: number; y: number }`
-  - `{ kind: 'room'; room: RoomId }`
-- `PlayerState`:
-  - `index: number` (0..n-1)
-  - `suspect: SuspectId`
-  - `name: string`
-  - `controller: Difficulty`
-  - `hand: CardId[]` (geheim – Bots & UI dürfen nur die Hand des eigenen/aktiven Menschen sehen)
-  - `eliminated: boolean`
-  - `wasSummoned: boolean`
-  - `turnsTaken: number`
-  - `revealedCardsKnown: CardId[]` (nur Karten, die diesem Spieler explizit gezeigt wurden)
-- `Solution`: `{ suspect: SuspectId; weapon: WeaponId; room: RoomId }`
-- `SuggestionState`:
-  - `asker: number`
-  - `suspect: SuspectId`
-  - `weapon: WeaponId`
-  - `room: RoomId`
-  - `currentResponder: number` (nächster Spieler im Uhrzeigersinn)
-  - `passedPlayers: number[]`
-  - `resolved: boolean`
-  - `responder: number | null`
-  - `shownCard: CardId | null`
-- `GamePhase`:
-  - `'awaiting_move'` — aktiver Spieler wählt Würfeln, Geheimgang, Bleiben (falls herbeigerufen) oder sofortige Anklage
-  - `'awaiting_destination'` — nach dem Würfeln: Zielfeld / Raum wählen
-  - `'awaiting_suggestion'` — im Raum angekommen: Verdacht äußern, direkt Anklage erheben oder Zug beenden
-  - `'awaiting_disprove'` — ein anderer Spieler muss eine passende Karte wählen (oder passen, falls keine vorhanden – automatisch übersprungen, sobald kein Match)
-  - `'awaiting_end_turn'` — nach Verdacht/Widerlegung: optionale Anklage oder Zug beenden
-  - `'game_over'` — korrekte Anklage oder alle ausgeschieden
-- `GameState`:
-  - `seed: string`
-  - `rngState: number` (deterministischer 32-Bit-Zustand für Mulberry32)
-  - `turnNumber: number`
-  - `activePlayer: number`
-  - `phase: GamePhase`
-  - `players: PlayerState[]`
-  - `pawns: Record<SuspectId, PawnPosition>`
-  - `weapons: Record<WeaponId, RoomId>`
-  - `solution: Solution`
-  - `publicCards: CardId[]` (Restkarten bei 4/5 Spielern)
-  - `lastDice: [number, number] | null`
-  - `reachableHallways: Coord[]`
-  - `reachableRooms: RoomId[]`
-  - `hasMovedThisTurn: boolean`
-  - `hasSuggestedThisTurn: boolean`
-  - `suggestion: SuggestionState | null`
-  - `winner: number | null`
-  - `endReason: 'correct_accusation' | 'all_eliminated' | null`
-  - `log: LogEntry[]`
-  - `undoStack: UndoSnapshot[]` (leer, sobald Zufall/Info aufgedeckt wurde)
+## Zustandsautomat (Phasen/Züge)
 
----
+### Phasen-Übergangstabelle
 
-## 3. Aktionen & Zustandsautomat
+| Aktuelle Phase | Aktion | Nächste Phase |
+|---------------|--------|---------------|
+| ROLL | Würfeln | MOVE |
+| MOVE | Token bewegen | SUGGEST (wenn im Zimmer) / MOVE (wenn nicht) |
+| SUGGEST | Suggestion machen | MOVE (Zugende) |
+| ACCUSE | Vermutung abgeben | GAME_OVER (wenn richtig) / GAME_OVER (wenn falsch) |
+| GAME_OVER | Spiel neustarten | ROLL |
 
-Alle Aktionen sind strikt typisierte Discriminated Unions:
+### Aktionen im Detail
 
-1. `{ type: 'ROLL_DICE' }` (Phase: `awaiting_move`)
-   - Wirft 2×W6 über `rngState`.
-   - Berechnet mittels BFS exakt `reachableHallways` und `reachableRooms`.
-   - Wenn erreichbare Ziele existieren → `awaiting_destination`.
-   - Wenn komplett blockiert → `awaiting_suggestion` (wenn im Raum) oder `awaiting_end_turn`.
-2. `{ type: 'USE_SECRET_PASSAGE' }` (Phase: `awaiting_move`, nur in Eckraum)
-   - Versetzt Figur in den Partner-Eckraum → `awaiting_suggestion`.
-3. `{ type: 'STAY_FOR_SUGGESTION' }` (Phase: `awaiting_move`, nur wenn `wasSummoned && pawn.kind === 'room'`)
-   - Bleibt im Raum → `awaiting_suggestion`.
-4. `{ type: 'MOVE_TO_HALLWAY'; x: number; y: number }` (Phase: `awaiting_destination`)
-   - Prüft Mitgliedschaft in `reachableHallways` → versetzt Figur → `awaiting_end_turn`.
-5. `{ type: 'MOVE_TO_ROOM'; room: RoomId }` (Phase: `awaiting_destination`)
-   - Prüft Mitgliedschaft in `reachableRooms` → versetzt Figur → `awaiting_suggestion`.
-6. `{ type: 'MAKE_SUGGESTION'; suspect: SuspectId; weapon: WeaponId; room: RoomId }` (Phase: `awaiting_suggestion`)
-   - Prüft, dass `room` dem aktuellen Raum der eigenen Figur entspricht.
-   - Versetzt genannten Verdächtigen (`wasSummoned = true` falls Spieler) und Waffe in `room`.
-   - Sucht im Uhrzeigersinn ab `(activePlayer + 1) % n` den ersten Spieler mit mindestens einer passenden Karte.
-   - Falls gefunden → `awaiting_disprove` (mit `currentResponder`).
-   - Falls keiner eine Karte hat → markiert `resolved = true`, `responder = null` → `awaiting_end_turn`.
-7. `{ type: 'DISPROVE_SUGGESTION'; card: CardId }` (Phase: `awaiting_disprove`, von `currentResponder`)
-   - Prüft, dass `card` in der Hand von `currentResponder` und Teil des Verdachts ist.
-   - Trägt `card` in `players[asker].revealedCardsKnown` ein.
-   - Schließt `suggestion` ab → `awaiting_end_turn`.
-8. `{ type: 'MAKE_ACCUSE'; suspect: SuspectId; weapon: WeaponId; room: RoomId }` (Phasen: `awaiting_move`, `awaiting_suggestion`, `awaiting_end_turn`)
-   - Prüft gegen `solution`.
-   - Korrekt → `winner = activePlayer`, `phase = 'game_over'`, `endReason = 'correct_accusation'`.
-   - Falsch → `players[activePlayer].eliminated = true`. Falls alle ausgeschieden → `phase = 'game_over'`, `endReason = 'all_eliminated'`. Sonst direkt weiter zum nächsten aktiven Spieler.
-9. `{ type: 'END_TURN' }` (Phasen: `awaiting_suggestion`, `awaiting_end_turn`)
-   - Setzt `wasSummoned = false` beim beendenden Spieler, erhöht `turnsTaken`, wechselt zum nächsten nicht-ausgeschiedenen Spieler → `awaiting_move`.
+#### Aktion: ROLL_DICE
+- Würfle 2 Würfel (je 1–6, Magnifying-Glass = 1)
+- Ergebnis: `number` (1–6, wobei Magnifying-Glass 1 zählt), `icons` (Anzahl Magnifying-Glass-Symbole)
+- Wenn `icons >= 1`: ziehe Hinweis-Karte (maximal 1 Karte, auch wenn 2 Symbole)
+- Phase wechsle zu MOVE
 
----
+#### Aktion: MOVE_TOKEN
+- Bewege Token um `number` Felder
+- Gültige Bewegungen: horizontal/vertikal, keine Diagonalen, keine Wiederholung desselben Feldes, nicht auf besetztes Feld
+- Wenn Token endet im Zimmer → Phase wechsle zu SUGGEST
+- Wenn Token nutzt geheime Passage → Bewegung als erledigt markieren, Phase wechsle zu SUGGEST
 
-## 4. Validierung & Unveränderlichkeit
+#### Aktion: MAKE_SUGGESTION
+- Vorschlag: `character`, `weapon`, `room` (aktuelles Zimmer)
+- Prüfen ob Spieler im Raum ist (voraussetzung)
+- Spieler links zeigt Karte (falls vorhanden) → Notebook aktualisieren
+- Phase wechsle zu MOVE (Zugende)
 
-- `reduce(state, action)` ist **rein** (gibt neuen Zustand zurück, mutiert niemals den alten).
-- Jede illegale Aktion wirft keinen Absturz im Normalbetrieb, sondern wird über `getLegalActions(state, playerIndex)` ausgeschlossen und bei direktem Aufruf explizit abgewiesen (`throw new Error(...)`).
-- `getLegalActions(state, playerIndex)` liefert exakt alle für `playerIndex` aktuell erlaubten Aktionen (für alle anderen Spieler `[]`).
+#### Aktion: MAKE_ACCUSATION
+- Vorschlag: `character`, `weapon`, `room`
+- Vergleich mit `caseFile`
+- Wenn alle 3 übereinstimmen → GAME_OVER (Sieg)
+- Wenn nicht → GAME_OVER (Ausschiedener Spieler, Spiel fortgesetzt)
 
----
+## Validierungsregeln
 
-## 5. Bot-Konzept (`src/bots/`)
+### Beweggültigkeit
+1. Anzahl der zu bewegenden Felder ≤ gewürfelte Zahl
+2. Keine Diagonalbewegung
+3. Kein Überqueren desselben Feldes zweimal pro Zug
+4. Nicht auf Feld landen, auf dem bereits ein Token steht
+5. Türen dürfen nicht durchquert werden, wenn besetzt
 
-**Kein Cheating:** Bots erhalten **nur eine projizierte Sicht (`BotView`)**, die enthält:
-- die eigene Hand (`hand`),
-- `publicCards`,
-- `revealedCardsKnown` (nur die Karten, die *diesem* Bot gezeigt wurden),
-- den öffentlichen Zug-Log (wer hat wen/was verdächtigt, wer hat gepasst, wer hat *irgendeine* Karte gezeigt — aber **nicht welche**!),
-- Spielfeld-Geometrie & `getLegalActions`.
+### Suggestion-Gültigkeit
+1. Spieler muss sich im Raum befinden
+2. Charakter und Waffe werden temporär in den Raum "verschoben" (für die Dauer der Suggestion)
+3. Mindestens ein Spieler links muss Karte zeigen, falls er sie besitzt
 
-**Wissensbasis (`deduction.ts`):**
-- Führt pro Karte: `UNKNOWN | CONFIRMED_SAFE | SOLUTION`.
-- Aus jedem öffentlichen Pass eines Spielers bei einem Verdacht `(S, W, R)` lernt der Bot: *„Spieler X besitzt keine der 3 Karten.“*
-- Aus der eigenen Hand + `publicCards` + `revealedCardsKnown` schließt er sofort alle bekannten Karten aus.
-- Kennt der Bot alle bis auf eine Karte einer Kategorie, ist diese Kategorie **gelöst** (`SOLUTION`)!
-- Sind alle 3 Kategorien gelöst, erhebt der Bot sofort die Anklage.
+### Accusation-Gültigkeit
+1. Spieler muss im Raum sein
+2. Nur eine Accusation pro Spiel erlaubt
+3. Alle drei Karten müssen im caseFile vorhanden sein
 
-**3 Schwierigkeitsstufen:**
-1. **`easy` (Einfach):** Wählt zufällig (deterministisch über Seed) eine legale Aktion; klagt erst an, wenn alle 3 Kategorien direkt aus eigener Hand + gezeigten Karten ausgeschlossen wurden.
-2. **`medium` (Mittel):** Bewegt sich gezielt in Räume mit unbekannter Raumkarte; verdächtigt bevorzugt unbekannte Karten; nutzt Geheimgänge sinnvoll; zeigt beim Widerlegen bevorzugt eine Karte, die er dem Fragesteller bereits einmal gezeigt hat.
-3. **`hard` (Schwer):** Nutzt zusätzlich Constraint-Logik aus **allen** öffentlichen „hat gepasst“- und „hat gezeigt“-Hinweisen (wenn Spieler X gezeigt hat und 2 der 3 Karten bekannt nicht bei X sind, ist die 3. sicher bei X!), bewertet erreichbare Räume per Informationsgewinn-Score, blufft gezielt mit einer bekannten Karte wenn nötig, um die einzige unbekannte Komponente zu isolieren, und läuft im **Web Worker** mit hartem Zeitlimit (< 1,5 s).
+## Bot-Konzept
 
----
+### Schwierigkeitsstufen
+1. **Einfach**: Wählt zufällig einen legalen Zug aus `getLegalActions(state, player)`
+2. **Mittel**: Heuristik-basiert – bewertet Züge basierend auf:
+   - Wie viele mögliche Lösungen noch übrig sind
+   - Wie viele Karten der Bot schon ausschließen kann
+   - Nähe zu unbetretenen Räumen
+3. **Schwer**: MCTS (Monte Carlo Tree Search) mit Zeitlimit < 1,5 Sekunden
+   - Simulationen von zufälligen Folgezügen
+   - UCT-Formel für Knoten-Auswahl
+   - Zeitlimit im Web Worker, damit UI nicht blockiert wird
 
-## 6. UI / UX Konzept
+### Bot-Implementierung
+- Alle Bots nutzen ausschließlich `getLegalActions`, kein Cheating
+- Kleine Denkpause ("denkt nach…") Anzeige
+- Anzahl und Schwierigkeit pro Platz einstellbar
 
-- **Mobile-first** (ab 360 px Breite), Portrait & Landscape, `env(safe-area-inset-*)`, Touch-Targets ≥ 44 px.
-- **Farbthema:** Klassisches, edles Herrenhaus-Flair (Warmes Pergament / Mahagoni im Hell-Modus, Dunkler Salon / Messing-Gold im Dunkel-Modus).
-- **SVG-Spielbrett:** Scharfe, vektorbasierte 24×25-Villa mit Parkett/Teppich-Mustern in den Räumen, klar markierten Türen, gestrichelten Geheimgang-Linien, leuchtenden Ziel-Highlights und animierten Figuren-Tokens.
-- **Hot-Seat-Datenschutz:** Beim Spielerwechsel (im Hot-Seat mit >1 Mensch) erscheint ein diskreter „Weitergeben an …“-Vorhang, bevor die geheime Hand/Karte sichtbar wird.
-- **Notizblock:** Ausklappbares Detektiv-Panel mit Status-Zyklen (Unbekannt → Ausgeschlossen → Verdacht/Lösung) und optionaler automatischer Markierung eigener/gezeigter Karten.
-- **PWA & Offline:** `manifest.webmanifest`, `sw.js` Cache-First für App-Shell, 100 % statisch lauffähig (GitHub Pages & Docker Nginx).
-- **Accessibility:** ARIA-Labels, Fokus-Ringe, Tastaturkürzel, Kontrast ≥ 4.5:1, nicht nur Farbe als Unterscheidung (zusätzlich Symbole/Emojis & Formen pro Figur).
+## UI-Konzept
+
+### Modi
+- **Solo vs. Bots**: Einer gegen 2–5 Bots
+- **Hot-Seat (Lokal)**: Wechselnd auf demselben Gerät
+- **Online-Multiplayer** (optional): per Raumcode, optional Node-Server via WebSocket
+
+### UI-Komponenten
+- **Aktueller Spieler**: Anzeige, wer am Zug ist
+- **Legale Züge**: Hervorhebung derfelder, auf die der Token bewegt werden kann
+- **Punktestand/Notizblatt**: Digitale Version des Detektiv-Blatts
+- **Zug-Log/Historie**: Aufgezeichnete Würfe, Suggestion, Karten, die gezeigt wurden
+- **Regel-Hilfe**: Overlay mit Kurzregeln aus RULES.md
+- **Tutorial/Hinweise**: Einblendung bei erstmaligem Spiel
+
+### Design-Anforderungen
+- Mobile-first (ab 360 px)
+- Touch-Bedienung (Tap/Drag), große Tap-Ziele ≥44 px
+- Portrait & Landscape Unterstützung
+- Safe-Areas, kein versehentliches Zoomen/Scrollen
+- Hell/Dunkel-Modus
+- Stimmiges Farbthema (z.B. dunkles Mahagoni-Holz-Design, grüne Akzente)
+- SVG-Grafiken für Figuren, Karten, Brett
+- Emojis als Icons/Marker
+- Weiche Schatten, klare Typografie
+- Animationen (CSS/WAAPI, 60 fps, prefers-reduced-motion respektieren)
+- Karten ziehen/umdrehen, Figuren bewegen, Würfelwurf, Punkte-Zähler
+- Hervorhebung legaler Züge
+- Konfetti beim Sieg
+- Sound (stummschaltbar, Standard: aus)
+- Klare Anzeige: wer ist dann, legale Züge, Punktestand
+
+### Mehrsprachigkeit
+- i18n-Dateien für Deutsch und Englisch
+- Standard: Deutsch
+
+### Barrierefreiheit
+- ARIA-Labels auf allen interaktiven Elementen
+- Kontrast nach WCAG AA
+- Nicht nur Farbe als Informationsübermittlung (auch Symbole/ Texte)
+
+## Technische Anforderungen an die Engine
+
+- `state = reduce(state, action)` – deterministisch, seedbarer RNG
+- `getLegalActions(state, player)` – gibt alle legalen Aktionen zurück
+- `isGameOver(state)` – prüft, ob das Spiel beendet ist
+- `getScores(state)` – gibt aktuellstand/ Sieg zurück
+
+## PWA & Deployment
+- Manifest + Service Worker für Offline-Fähigkeit und Installierbarkeit
+- Lighthouse: Performance, Accessibility, PWA ≥ 90 (mobil)
