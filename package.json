@@ -4,6 +4,7 @@
   "private": true,
   "description": "hAI.SharkGames_Cluedo - A fan-made, open-source detective deduction board game. Not affiliated with any trademarked brand.",
   "type": "module",
+  "main": "electron/main.js",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -11,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "electron": "electron ."
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -26,5 +28,18 @@
     "typescript": "^5.7.2",
     "vite": "^6.0.3",
     "vitest": "^2.1.8"
+  },
+  "build": {
+    "appId": "de.sharkgames.cluedo",
+    "productName": "hai-sharkgames-cluedo",
+    "files": ["dist/**", "electron/**"],
+    "directories": {
+      "output": "dist-electron"
+    },
+    "win": {
+      "target": [
+        "portable"
+      ]
+    }
   }
 }
