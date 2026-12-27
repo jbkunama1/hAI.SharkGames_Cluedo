@@ -42,5 +42,5 @@ USER appuser
 EXPOSE 80
 
 # Label für Multi-Arch
-LABEL org.opencontainers.image.source=https://github.com/your-repo/cluedo
+LABEL org.opencontainers.image.source=https://github.com/jbkunama1/hAI.SharkGames_Cluedo
 LABEL org.opencontainers.image.version=1.0.0

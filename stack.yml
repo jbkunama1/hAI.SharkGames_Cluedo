@@ -2,7 +2,6 @@
 # Einfach in Portainer unter 'Stacks' -> 'Add stack' hochladen
 # Image muss vorher nach GHCR gepusht werden
 
-version: '3.8'
 services:
   cluedo:
     image: ghcr.io/jbkunama1/hai.sharkgames_cluedo:latest
@@ -18,7 +17,9 @@ services:
       timeout: 3s
       start_period: 5s
       retries: 3
+    networks:
+      - highfishNetwork
 
 networks:
-  external:
-    - portainer
+  highfishNetwork:
+    external: true
