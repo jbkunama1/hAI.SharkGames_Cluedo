@@ -115,20 +115,6 @@ npm run dev
 npm run build
 ```
 
-### Mit Docker
-
-```bash
-docker compose up
-```
-
-### Mit Portainer
-
-```bash
-# Stack hochladen: stack.yml verwenden
-# Oder Image direkt von GHCR pull
-docker pull ghcr.io/jbkunama1/hAI.SharkGames_Cluedo:latest
-```
-
 ## 📦 Docker-Deployment
 
 ### Mit Docker Compose
@@ -143,7 +129,7 @@ docker compose up -d
 ```bash
 # Stack hochladen: stack.yml verwenden
 # Oder Image direkt von GHCR pull
-docker pull ghcr.io/jbkunama1/hAI.SharkGames_Cluedo:latest
+docker pull ghcr.io/jbkunama1/hai.sharkgames_cluedo:latest
 ```
 
 ## 📦 PWA: Manifest & Service Worker
@@ -178,9 +164,23 @@ MIT License
 
 Copyright (c) 2026 hAI.SharkGames
 
-Erteilung der Erlaubnis an jede Person, die eine Kopie dieser Software und der zugehörigen Dokumentation erhält, die Nutzung der Software ohne Einschränkung, einschließlich ohne Beschränkung der Rechte, zu verwenden, zu kopieren, zu ändern, zu fusionieren, zu verbreiten, zu unterlizenzieren und/oder zu verkaufen, und Personen, denen die Software überlassen wird, zu erteilen, dieselben Rechte zu gewähren, und
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-wenn dies geschieht, Folgendes beizufügen: Der obige Urheberrechtshinweis und dieser Erlaubnishinzugefügt werden.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## ⚠️ Disclaimer
