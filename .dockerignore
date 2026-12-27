@@ -1,9 +1,10 @@
 node_modules/
-package-lock.json
 *.md
 .github/
-.dist
+dist/
 .DS_Store
 Thumbs.db
 .env
 .env.example
+electron/
+dist-electron/

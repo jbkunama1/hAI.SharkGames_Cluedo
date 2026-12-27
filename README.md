@@ -30,7 +30,7 @@
 
 > 📱 **Mobile-First Design** – funktioniert auf Smartphones, Tablets und Desktop
 
-> 🤖 **KI-Bots** – drei Schwierigkeitsstufen (Easy, Medium, Hard) mit MCTS für die härteste Stufe
+> 🤖 **KI-Bots** – drei Schwierigkeitsstufen (Easy, Medium, Hard) mit logischer Kartenauswertung für die härteste Stufe
 
 > 🐳 **Docker-fähig** – deploybar mit Docker oder Portainer
 
@@ -54,9 +54,9 @@
 
 Spiele allein gegen 2–5 KI-Bots mit unterschiedlichen Schwierigkeitsstufen:
 
-- 🟢 **Easy**: Zufälliger legaler Zug
-- 🟡 **Medium**: Heuristik-basiert (Karten zählen, Räume erkunden)
-- 🔴 **Hard**: MCTS mit Zeitlimit < 1,5s (im Web Worker, blockiert UI nicht)
+- 🟢 **Easy**: Zufällige Ziele und Verdächtigungen
+- 🟡 **Medium**: Wertet gezeigte Karten und Passen aus, läuft gezielt offene Räume an
+- 🔴 **Hard**: Vollständige Deduktion (auch „hat eine dieser drei Karten“ und Handgröße), gezielte Verdächtigungen
 
 ### 2. Hot-Seat (lokal) 👥
 
